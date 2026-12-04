@@ -1,0 +1,6 @@
+notes/*.json
+notes/img/*
+!notes/.htaccess
+!notes/img/.htaccess
+.DS_Store
+*.log

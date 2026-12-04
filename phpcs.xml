@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<ruleset name="Sticker">
+    <description>轻量规范：只检查明显的安全问题与语法风格，不追求 PSR-12 全量</description>
+    <file>.</file>
+    <exclude-pattern>vendor/*</exclude-pattern>
+    <arg name="extensions" value="php"/>
+    <rule ref="Generic.PHP.Syntax"/>
+    <rule ref="Generic.PHP.ForbiddenFunctions">
+        <properties>
+            <property name="forbiddenFunctions" type="array" value="eval=>null,exec=>null,shell_exec=>null,system=>null,passthru=>null,popen=>null"/>
+        </properties>
+    </rule>
+    <rule ref="Squiz.PHP.Eval"/>
+</ruleset>

@@ -1,0 +1,19 @@
+{
+  "name": "0x101008/sticker",
+  "description": "安全的一次性纸条：过期失效、阅后即焚、密码保护、可附图",
+  "type": "project",
+  "license": "MIT",
+  "require": {
+    "php": ">=8.1"
+  },
+  "require-dev": {
+    "squizlabs/php_codesniffer": "^3.10"
+  },
+  "config": {
+    "sort-packages": true
+  },
+  "scripts": {
+    "lint": "find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l",
+    "cs": "phpcs --standard=phpcs.xml --extensions=php --ignore=vendor/ ."
+  }
+}

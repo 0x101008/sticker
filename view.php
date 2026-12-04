@@ -1,3 +1,13 @@
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params([
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+    ]);
+    session_start();
+}
+?>
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -13,8 +23,7 @@
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
     header('X-XSS-Protection: 1; mode=block');
-    // 启动会话，用于密码保护功能
-    session_start();
+    // 会话已在本文件顶部启动（见上），此处保留注释以便阅读
     ?>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/icon.css">
@@ -785,8 +794,21 @@
                             <p><i class="fas fa-exclamation-circle"></i> 此纸条已过期</p>
                           </div>';
                 } elseif (isset($_GET['destroy']) && $_GET['destroy'] == 1) {
-                    // 销毁纸条
+                    // 销毁纸条：必须有「已看过」的会话标记或正确令牌
+                    $viewed = !empty($_SESSION['note_viewed_' . $noteId]);
+                    $tokenOk = isset($noteData['destroy_token_hash'], $_GET['token'])
+                        && hash_equals($noteData['destroy_token_hash'], hash('sha256', (string)$_GET['token']));
+                    if (!$viewed && !$tokenOk) {
+                        echo '<div class="error-message">
+                                <p><i class="fas fa-shield-alt"></i> 销毁需要先打开纸条页面再点击按钮</p>
+                              </div>';
+                        exit;
+                    }
+                    if (!empty($noteData['image_file'])) {
+                        @unlink(__DIR__ . '/notes/img/' . basename($noteData['image_file']));
+                    }
                     unlink($filePath);
+                    unset($_SESSION['note_viewed_' . $noteId]);
                     echo '<div class="success-message-container">
                             <i class="fas fa-check-circle"></i>
                             <p>纸条已成功销毁！</p>
@@ -852,10 +874,8 @@
                     // 纸条内容
                     echo '<div class="note-content" id="note-content">' . htmlspecialchars($noteData['content']) . '</div>';
                     
-                    // 图片显示
-                    $imageUrl = !empty($noteData['image']) && isset($noteData['image_path']) ? $noteData['image_path'] : '';
-                    error_log("Loading image from: " . $imageUrl);
-                    
+                    // 图片显示（走 note-image.php 鉴权，不直接暴露文件路径）
+                    $imageUrl = !empty($noteData['image_file']) ? 'note-image.php?id=' . urlencode($noteId) : '';
                     if ($imageUrl) {
                         echo '<div class="image-upload-container">
                             <div class="image-upload-area has-image">
@@ -869,6 +889,9 @@
                     }
                     // 删除空白图片容器
                     
+                    // 标记为「已在本次会话看过的纸条」，供销毁校验
+                    $_SESSION['note_viewed_' . $noteId] = time();
+
                     // 纸条元数据
                     echo '<div class="note-meta">';
                     

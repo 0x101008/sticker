@@ -39,6 +39,7 @@ if (!isset($_POST['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_tok
 $content = isset($_POST['content']) ? trim($_POST['content']) : '';
 $expiry = isset($_POST['expiry']) ? floatval($_POST['expiry']) : 24; // 默认24小时
 $password = isset($_POST['password']) ? trim($_POST['password']) : ''; // 获取密码
+$imageData = isset($_POST['image']) ? trim($_POST['image']) : ''; // dataURL 形式的图片（可选）
 
 
 // 验证数据
@@ -53,7 +54,7 @@ if (strlen($content) > $maxLength) {
 }
 
 // 验证过期时间
-$validExpiryOptions = [1, 6, 12, 24, 48, 72, 168, 0]; // 0表示永不过期
+$validExpiryOptions = [0.5, 1, 6, 12, 24, 48, 72, 168, 720, 0]; // 单位小时，0 表示永不过期
 if (!in_array($expiry, $validExpiryOptions)) {
     $expiry = 24; // 如果不是有效选项，默认为24小时
 }
@@ -74,67 +75,58 @@ try {
     $expiryTimestamp = ($expiry > 0) ? time() + ($expiry * 3600) : 0; // 0表示永不过期
     
     // 初始化变量
-    $imagePath = '';
-    if (!empty($imageData)) {
-        // 创建图片存储目录
-        $imageDir = 'images';
-        if (!file_exists($imageDir)) {
-            if (!mkdir($imageDir, 0755, true)) {
-                sendError('无法创建图片存储目录', 500);
-            }
-        }
-        
-        // 验证图片数据
-        if (strpos($imageData, 'data:image/') !== 0) {
+    $imageFile = '';
+    $imageMime = '';
+    if ($imageData !== '') {
+        // 只允许位图，防止把 .php 之类写进可访问目录
+        $allowed = [
+            'jpeg' => 'image/jpeg',
+            'jpg'  => 'image/jpeg',
+            'png'  => 'image/png',
+            'gif'  => 'image/gif',
+            'webp' => 'image/webp',
+        ];
+        if (!preg_match('#^data:image/([a-zA-Z0-9.+-]+);base64,#', $imageData, $m)) {
             sendError('无效的图片数据');
         }
-        
-        // 从Base64数据中提取图片内容
-        $parts = explode(',', $imageData);
-        if (count($parts) !== 2) {
-            sendError('无效的图片格式');
+        $ext = strtolower($m[1]);
+        if (!isset($allowed[$ext])) {
+            sendError('仅支持 JPG / PNG / GIF / WebP 图片');
         }
-        
-        // 获取图片类型
-        $matches = [];
-        if (!preg_match('/data:image\/([a-zA-Z]+);base64/', $parts[0], $matches)) {
-            sendError('无法确定图片类型');
-        }
-        $imageType = $matches[1];
-        
-        // 解码Base64数据
-        $imageContent = base64_decode($parts[1]);
-        if ($imageContent === false) {
+        $binary = base64_decode(substr($imageData, strlen($m[0])), true);
+        if ($binary === false) {
             sendError('无法解码图片数据');
         }
-        
-        // 生成唯一的图片文件名
-        $imageFileName = $noteId . '_' . time() . '.' . $imageType;
-        $relativeImagePath = "$imageDir/$imageFileName";
-        
-        // 保存图片文件
-        if (!file_put_contents($relativeImagePath, $imageContent)) {
+        if (strlen($binary) > 6 * 1024 * 1024) {
+            sendError('图片不能超过 6MB');
+        }
+        // 二次确认内容真的是图片
+        if (@getimagesizefromstring($binary) === false) {
+            sendError('图片内容无效');
+        }
+
+        $imageDir = $storageDir . '/img';
+        if (!is_dir($imageDir) && !mkdir($imageDir, 0750, true)) {
+            sendError('无法创建图片存储目录', 500);
+        }
+        $imageFile = $noteId . '.' . ($ext === 'jpg' ? 'jpeg' : $ext);
+        $absolute = $imageDir . '/' . $imageFile;
+        if (file_put_contents($absolute, $binary) === false) {
             sendError('保存图片失败', 500);
         }
-        
-        // 设置文件权限
-        chmod($relativeImagePath, 0644);
-        
-        // 生成完整的图片URL路径
-        $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'];
-        $baseUrl = $protocol . '://' . $host . dirname($_SERVER['PHP_SELF']);
-        $imagePath = $baseUrl . '/' . $relativeImagePath;
+        chmod($absolute, 0640);
+        $imageMime = $allowed[$ext];
     }
-    
+
     // 创建纸条数据
     $noteData = [
         'id' => $noteId,
         'content' => $content,
         'created' => time(),
         'expiry' => $expiryTimestamp,
-        'has_image' => !empty($imagePath),
-        'image_path' => $imagePath,
+        'has_image' => $imageFile !== '',
+        'image_file' => $imageFile,
+        'image_mime' => $imageMime,
         'has_password' => !empty($password),
         'password_hash' => !empty($password) ? password_hash($password, PASSWORD_DEFAULT) : ''
     ];
@@ -145,8 +137,8 @@ try {
         sendError('保存纸条失败，请稍后再试', 500);
     }
     
-    // 设置文件权限
-    chmod($filePath, 0644);
+    // 设置文件权限（纸条与图片不对外可读）
+    chmod($filePath, 0640);
     
     // 生成访问链接
     $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http';
@@ -154,15 +146,20 @@ try {
     $baseUrl = $protocol . '://' . $host . dirname($_SERVER['PHP_SELF']);
     $viewUrl = $baseUrl . '/view.php?id=' . $noteId;
     
-    // 生成销毁令牌
-    $destroyToken = md5($noteId . $noteData['created']);
-    
+    // 生成销毁令牌（随机，不可预测；仅存哈希）
+    $destroyToken = bin2hex(random_bytes(16));
+    $noteData['destroy_token_hash'] = hash('sha256', $destroyToken);
+    file_put_contents($filePath, json_encode($noteData));
+    chmod($filePath, 0640);
+
     sendSuccess([
         'message' => '纸条创建成功',
         'id' => $noteId,
         'url' => $viewUrl,
         'expiry' => $expiry > 0 ? date('Y-m-d H:i:s', $expiryTimestamp) : '永不过期',
-        'has_password' => !empty($password)
+        'has_password' => !empty($password),
+        'has_image' => $imageFile !== '',
+        'destroy_token' => $destroyToken
     ]);
     
 } catch (Exception $e) {

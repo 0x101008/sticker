@@ -1,3 +1,14 @@
+<?php
+// 会话必须在任何输出之前启动，否则 PHPSESSID 无法下发（原实现在 <body> 里启动，依赖 output_buffering）
+if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params([
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+    ]);
+    session_start();
+}
+?>
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -24,8 +35,8 @@
         <p class="app-description fade-in" style="animation-delay: 0.4s">创建一个加密的临时纸条，安全地分享敏感信息</p>
         
         <div class="note-generator">
-            <?php session_start(); 
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32)); ?>
+            <?php // 会话已在页面顶部启动，此处仅生成令牌 ?>
+            <?php $_SESSION['csrf_token'] = bin2hex(random_bytes(32)); ?>
             <form id="note-form">
                 <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                 <div class="form-group">
@@ -36,6 +47,28 @@
                     </div>
                 </div>
                 
+
+                <div class="form-group">
+                    <label><i class="fas fa-image"></i> 附图（可选）：</label>
+                    <input type="hidden" name="image" id="image-data" value="">
+                    <div class="image-upload-area" id="image-upload-area">
+                        <i class="fas fa-cloud-upload-alt image-upload-icon"></i>
+                        <span class="image-upload-text">点击或拖拽上传图片</span>
+                        <input type="file" class="image-upload-input" id="image-upload-input" accept="image/png,image/jpeg,image/gif,image/webp">
+                    </div>
+                    <div class="image-upload-preview" id="image-upload-preview">
+                        <img alt="图片预览" id="image-preview-img">
+                        <button type="button" class="image-upload-remove" id="image-upload-remove" title="移除图片">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div class="image-quality-row">
+                        <span class="image-quality-label">压缩质量</span>
+                        <input type="range" id="image-quality" class="image-quality-slider" min="40" max="95" value="80">
+                        <span class="image-quality-value" id="image-quality-value">80</span>
+                    </div>
+                    <div class="password-hint">图片在浏览器本地压缩后再上传，原图不超过 10MB</div>
+                </div>
 
                 <div class="form-group">
                     <label for="expiry-time"><i class="fas fa-clock"></i> 过期时间：</label>

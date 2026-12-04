@@ -1,0 +1,17 @@
+services:
+  sticker:
+    build: .
+    container_name: sticker
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      # 纸条数据持久化到宿主机，容器重建不丢
+      - ./notes:/var/www/html/notes
+    environment:
+      - TZ=Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/index.php') === false ? 1 : 0);"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -358,3 +358,116 @@ document.addEventListener('DOMContentLoaded', function() {
     noteForm.style.transition = 'opacity 0.3s ease';
     linkContainer.style.transition = 'opacity 0.3s ease';
     linkContainer.style.opacity = '0';}})
+
+/* ---------- 附图上传（浏览器端压缩） ---------- */
+(function initImageUpload() {
+    const uploadArea  = document.getElementById('image-upload-area');
+    const fileInput   = document.getElementById('image-upload-input');
+    const preview     = document.getElementById('image-upload-preview');
+    const previewImg  = document.getElementById('image-preview-img');
+    const removeBtn   = document.getElementById('image-upload-remove');
+    const qualityEl   = document.getElementById('image-quality');
+    const qualityVal  = document.getElementById('image-quality-value');
+    const hiddenInput = document.getElementById('image-data');
+    const noteForm    = document.getElementById('note-form');
+    if (!uploadArea || !fileInput || !preview || !hiddenInput) return;
+
+    const MAX_SIDE = 1600;
+
+    function compress(file) {
+        return new Promise((resolve, reject) => {
+            if (!file.type.match(/^image\/(png|jpeg|gif|webp)$/)) {
+                reject(new Error('仅支持 JPG / PNG / GIF / WebP 图片'));
+                return;
+            }
+            if (file.size > 10 * 1024 * 1024) {
+                reject(new Error('原图不能超过 10MB'));
+                return;
+            }
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('读取图片失败'));
+            reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => reject(new Error('图片解析失败'));
+                img.onload = () => {
+                    let { width, height } = img;
+                    const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
+                    width = Math.round(width * scale);
+                    height = Math.round(height * scale);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    // GIF 会失去动画，但仍保留首帧
+                    ctx.drawImage(img, 0, 0, width, height);
+                    const quality = qualityEl ? Number(qualityEl.value) / 100 : 0.8;
+                    resolve(canvas.toDataURL('image/jpeg', quality));
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function apply(dataUrl) {
+        hiddenInput.value = dataUrl;
+        if (previewImg) previewImg.src = dataUrl;
+        preview.style.display = 'flex';
+        uploadArea.classList.add('has-image');
+        // 最多 6MB，压缩后仍超限则继续降质量
+        if (dataUrl.length > 8 * 1024 * 1024 && qualityEl) {
+            qualityEl.value = Math.max(40, Number(qualityEl.value) - 15);
+            if (qualityVal) qualityVal.textContent = qualityEl.value;
+        }
+    }
+
+    function clear() {
+        hiddenInput.value = '';
+        fileInput.value = '';
+        preview.style.display = 'none';
+        uploadArea.classList.remove('has-image');
+        if (previewImg) previewImg.removeAttribute('src');
+    }
+
+    function handleFile(file) {
+        if (!file) return;
+        compress(file).then(apply).catch(err => {
+            if (typeof showToast === 'function') showToast(err.message, 'error');
+            else alert(err.message);
+            clear();
+        });
+    }
+
+    fileInput.addEventListener('change', e => handleFile(e.target.files && e.target.files[0]));
+    uploadArea.addEventListener('click', e => {
+        if (e.target !== fileInput) fileInput.click();
+    });
+    ['dragenter', 'dragover'].forEach(ev => uploadArea.addEventListener(ev, e => {
+        e.preventDefault();
+        uploadArea.classList.add('dragging');
+    }));
+    ['dragleave', 'drop'].forEach(ev => uploadArea.addEventListener(ev, e => {
+        e.preventDefault();
+        uploadArea.classList.remove('dragging');
+    }));
+    uploadArea.addEventListener('drop', e => {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        handleFile(file);
+    });
+    if (removeBtn) removeBtn.addEventListener('click', e => { e.stopPropagation(); clear(); });
+    if (qualityEl && qualityVal) qualityEl.addEventListener('input', () => {
+        qualityVal.textContent = qualityEl.value;
+    });
+    document.querySelectorAll('.toggle-password').forEach(btn => {
+        if (btn.dataset.bound) return;
+        btn.dataset.bound = '1';
+        btn.addEventListener('click', () => {
+            const input = btn.parentElement.querySelector('input');
+            if (!input) return;
+            input.type = input.type === 'password' ? 'text' : 'password';
+        });
+    });
+    if (noteForm) {
+        noteForm.addEventListener('reset', clear);
+    }
+})();

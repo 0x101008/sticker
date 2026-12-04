@@ -1,0 +1,5 @@
+.git
+.gitignore
+notes/*.json
+notes/img/*
+*.log
