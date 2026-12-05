@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一次性纸条 · sticker</title>
+<style>
+  :root { --bg:#0d1117; --fg:#e6edf3; --dim:#9198a1; --line:#21262d; --accent:#f78166; --card:#161b22; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 20px 80px; }
+  h1 { font-size: 40px; margin: 0 0 8px; letter-spacing: .5px; }
+  h1 small { display:block; font-size:15px; font-weight:400; color:var(--dim); margin-top:10px; letter-spacing:0; }
+  .tag { display:inline-block; font-size:12px; color:var(--dim); border:1px solid var(--line);
+    border-radius:999px; padding:3px 10px; margin:0 6px 6px 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); gap:16px; margin:32px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+  .card h3 { margin:0 0 8px; font-size:16px; }
+  .card p { margin:0; color:var(--dim); font-size:14px; }
+  img.shot { width:100%; border-radius:10px; border:1px solid var(--line); display:block; }
+  .shots { display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin:28px 0; }
+  @media (max-width: 760px) { .shots { grid-template-columns: 1fr; } h1 { font-size:30px; } }
+  pre { background:#0b0f14; border:1px solid var(--line); border-radius:10px; padding:14px 16px;
+    overflow:auto; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  a { color: #58a6ff; }
+  .btn { display:inline-block; margin-top:6px; padding:10px 18px; border-radius:8px;
+    background:var(--accent); color:#0d1117; text-decoration:none; font-weight:600; font-size:14px; }
+  .note { border-left:3px solid var(--accent); padding-left:14px; color:var(--dim); font-size:14px; margin:24px 0; }
+  footer { margin-top:48px; color:var(--dim); font-size:13px; border-top:1px solid var(--line); padding-top:18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>一次性纸条
+    <small>设有效期、可加密码、阅后即焚 —— 纯 PHP，扔进任意 LAMP 就能跑</small>
+  </h1>
+  <div>
+    <span class="tag">PHP 8.1+</span>
+    <span class="tag">零依赖</span>
+    <span class="tag">CSP</span>
+    <span class="tag">一次性令牌销毁</span>
+    <span class="tag">MIT</span>
+  </div>
+
+  <div class="shots">
+    <figure style="margin:0">
+      <img class="shot" src="screenshot-create.png" alt="创建纸条的界面">
+      <figcaption style="color:var(--dim);font-size:13px;margin-top:8px">写纸条：正文 + 图片 + 有效期 + 可选密码</figcaption>
+    </figure>
+    <figure style="margin:0">
+      <img class="shot" src="screenshot-view.png" alt="查看纸条的界面">
+      <figcaption style="color:var(--dim);font-size:13px;margin-top:8px">查看纸条：正文、附图、销毁按钮</figcaption>
+    </figure>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h3>⏳ 有效期</h3><p>30 分钟 / 1 小时 / 1 天 / 3 天 / 7 天 / 30 天 / 永不过期，到期自动不可读。</p></div>
+    <div class="card"><h3>🔒 密码保护</h3><p>可选口令，查看必须先验；连附图也一起受保护。</p></div>
+    <div class="card"><h3>🔥 阅后即焚</h3><p>打开过的会话或持有一次性令牌才能销毁，删纸同时删图。</p></div>
+    <div class="card"><h3>🖼 附图</h3><p>粘贴 / 拖拽 / 选择图片，服务端按真实内容校验类型，不接受伪装的可执行文件。</p></div>
+  </div>
+
+  <h2 style="font-size:22px;margin:40px 0 12px">部署（两种方式）</h2>
+  <p style="color:var(--dim);margin:0 0 12px">这是一个需要 PHP 运行时的应用，<strong>不能</strong>跑在 GitHub Pages 这类纯静态托管上；它是给你自己的服务器用的。</p>
+  <pre><code># 方式一：Docker
+git clone https://github.com/0x101008/sticker.git
+cd sticker
+docker compose up -d --build
+# 打开 http://localhost:8080
+
+# 方式二：传统 LAMP / LNMP，把仓库丢进站点目录即可
+#   需要 PHP 8.1+ 与 write 权限的 notes/ 目录
+#   Nginx 记得挡掉数据目录：
+#   location ^~ /notes/ { return 403; }</code></pre>
+
+  <h2 style="font-size:22px;margin:40px 0 12px">安全设计（这一版重写过的部分）</h2>
+  <div class="grid">
+    <div class="card"><h3>图片白名单</h3><p>只接受 JPG/PNG/GIF/WebP，用 <code>getimagesizefromstring</code> 校验真实内容，落盘改后缀，避免「图片马」写进 web 目录。</p></div>
+    <div class="card"><h3>数据目录不可直读</h3><p><code>notes/</code> 与 <code>notes/img/</code> 有 <code>.htaccess</code> + 权限 0640，纸条只能通过 <code>view.php</code> 读。</p></div>
+    <div class="card"><h3>销毁要授权</h3><p>旧版 <code>?destroy=1</code> 谁点都能删（聊天软件的链接预取会误删）。现在必须「本次会话打开过」或持有创建时返回的一次性令牌。</p></div>
+    <div class="card"><h3>令牌不可预测</h3><p>销毁令牌从 <code>md5(id+created)</code> 换成 <code>random_bytes(16)</code> 的 SHA-256 摘要。</p></div>
+  </div>
+
+  <div class="note">这个页面本身就是静态托管在 GitHub Pages 上的介绍页；纸条应用本体需要 PHP，请在你自己的机器上运行。</div>
+
+  <a class="btn" href="https://github.com/0x101008/sticker">查看源码 →</a>
+
+  <footer>MIT License · 源码 <a href="https://github.com/0x101008/sticker">0x101008/sticker</a> · 一次性纸条，写完就烧掉。</footer>
+</div>
+</body>
+</html>

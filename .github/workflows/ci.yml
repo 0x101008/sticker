@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  php-lint:
+    name: PHP 语法检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: php -l 全量
+        run: |
+          set -e
+          fail=0
+          for f in $(find . -name '*.php' -not -path './vendor/*'); do
+            php -l "$f" || fail=1
+          done
+          exit $fail
+
+  code-style:
+    name: 规范与危险函数检查
+    runs-on: ubuntu-latest
+    needs: php-lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+          coverage: none
+      - name: composer install
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: phpcs
+        run: vendor/bin/phpcs --standard=phpcs.xml --extensions=php --ignore=vendor/ .
+
+  smoke:
+    name: 冒烟测试（内置服务器）
+    runs-on: ubuntu-latest
+    needs: php-lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: 启动并验证关键路由
+        run: |
+          set -e
+          mkdir -p notes/img
+          php -S 127.0.0.1:8080 -t . > /tmp/php-server.log 2>&1 &
+          sleep 2
+          code=$(curl -s -o /tmp/index.html -w '%{http_code}' http://127.0.0.1:8080/index.php)
+          echo "index.php -> $code"
+          test "$code" = "200"
+          grep -q '生成纸条链接' /tmp/index.html
+          code2=$(curl -s -o /tmp/view.html -w '%{http_code}' 'http://127.0.0.1:8080/view.php?id=deadbeefdeadbeef')
+          echo "view.php(无效 id) -> $code2"
+          grep -q '无效的纸条ID' /tmp/view.html
+          code3=$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8080/note-image.php?id=deadbeefdeadbeef')
+          echo "note-image.php(无效 id) -> $code3"
+          test "$code3" = "404"
+          echo "冒烟测试通过"
