@@ -60,9 +60,14 @@ jobs:
           echo "index.php -> $code"
           test "$code" = "200"
           grep -q '生成纸条链接' /tmp/index.html
-          code2=$(curl -s -o /tmp/view.html -w '%{http_code}' 'http://127.0.0.1:8080/view.php?id=deadbeefdeadbeef')
-          echo "view.php(无效 id) -> $code2"
+          code2=$(curl -s -o /tmp/view.html -w '%{http_code}' 'http://127.0.0.1:8080/view.php?id=not-a-valid-id')
+          echo "view.php(格式非法 id) -> $code2"
+          test "$code2" = "404"
           grep -q '无效的纸条ID' /tmp/view.html
+          code2b=$(curl -s -o /tmp/view2.html -w '%{http_code}' 'http://127.0.0.1:8080/view.php?id=deadbeefdeadbeef')
+          echo "view.php(合法但不存在) -> $code2b"
+          test "$code2b" = "404"
+          grep -q '纸条不存在或已被销毁' /tmp/view2.html
           code3=$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8080/note-image.php?id=deadbeefdeadbeef')
           echo "note-image.php(无效 id) -> $code3"
           test "$code3" = "404"

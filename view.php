@@ -7,6 +7,19 @@ if (session_status() === PHP_SESSION_NONE) {
     ]);
     session_start();
 }
+
+// 纸条 ID 校验必须放在任何 HTML 输出之前，否则 http_response_code() 已经发不出去，
+// 无效链接会返回 200（搜索引擎与监控都会以为页面正常）。
+$noteId = isset($_GET['id']) ? $_GET['id'] : '';
+$invalidNoteId = empty($noteId) || !preg_match('/^[a-f0-9]{16}$/', $noteId);
+$missingNote = false;
+if ($invalidNoteId) {
+    http_response_code(404);
+} elseif (!file_exists(__DIR__ . '/notes/' . $noteId . '.json')) {
+    // 格式合法但文件不存在：语义上也是 404，别让它以 200 返回
+    http_response_code(404);
+    $missingNote = true;
+}
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -771,11 +784,8 @@ if (session_status() === PHP_SESSION_NONE) {
         <p class="app-description fade-in" style="animation-delay: 0.4s">这是一个加密的临时纸条，查看后可选择立即销毁</p>
         
         <?php
-        // 获取纸条ID
-        $noteId = isset($_GET['id']) ? $_GET['id'] : '';
-        
-        // 验证ID格式
-        if (empty($noteId) || !preg_match('/^[a-f0-9]{16}$/', $noteId)) {
+        // 验证ID格式（校验在文件顶部已完成，这里只负责显示）
+        if ($invalidNoteId) {
             echo '<div class="error-message">
                     <p>无效的纸条ID</p>
                   </div>';
